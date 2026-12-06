@@ -9,6 +9,10 @@ A thin capture layer sits between your mouse/keyboard and the Suno page so you c
 - **Dual-window layout**
   - Main window: full Suno UI (`https://suno.com`)
   - Output window: live log of hovered / clicked / focused elements
+- **Ctrl+Shift+click trigger for server round-trips**
+  - Hold Ctrl+Shift and click any button (or element) in Suno
+  - The click is intercepted, the element is highlighted briefly, and the app captures the following ~8 seconds of network activity
+  - Request method, URL, and body preview plus response status are shown in the secondary display
 - Automatically positions the output window on a secondary monitor when available
 - Captures useful element metadata:
   - Tag, id, class, role
@@ -34,18 +38,18 @@ npm run dev   # starts with extra logging
 
 ## How It Works
 
-1. `main.js` creates two `BrowserWindow`s.
+1. `main.js` creates two `BrowserWindow`s and sets up `session.webRequest` listeners.
 2. The main window loads Suno and injects `inject.js` after the page finishes loading.
-3. `inject.js` listens for `mousemove`, `click`, and `focusin` (capture phase) and extracts element info.
-4. Data is sent via IPC (`preload.js` → main process → `output-preload.js`) to the output window.
-5. `output.html` renders a clean, scrollable log.
+3. `inject.js` listens for mouse/keyboard events. On a normal click it just reports the element. On **Ctrl+Shift+click** it prevents the normal action, sends a `trigger-capture` event, and briefly outlines the element.
+4. The main process starts an 8-second capture window and forwards all matching Suno-domain requests/responses to the output window.
+5. Data is sent via IPC to `output.html`, which renders both element events and network round-trips.
 
 ## Project Structure
 
 ```
 suno-loader/
-├── main.js              # Window creation + IPC routing
-├── inject.js            # DOM capture script (injected into Suno)
+├── main.js              # Window creation + IPC + network capture
+├── inject.js            # DOM capture + Ctrl+Shift+click trigger
 ├── preload.js           # Context bridge for Suno window
 ├── output-preload.js    # Context bridge for output window
 ├── output.html          # Output panel UI
@@ -59,12 +63,14 @@ If you have more than one display, the Suno window opens on the primary display 
 
 ## Notes & Caveats
 
-- Suno is a third-party web app. This tool only inspects the DOM that is already rendered in your browser session; it does not bypass login, rate limits, or terms of service.
-- The capture layer is passive by default (it does not `preventDefault` or block clicks). You can easily extend `inject.js` if you want to intercept or rewrite interactions.
-- Element selectors on SPAs can change. The current approach relies on live `event.target` rather than fragile static selectors, which makes it more resilient.
+- Suno is a third-party web app. This tool only inspects the DOM and network traffic of your own session; it does not bypass login, rate limits, or terms of service.
+- Ctrl+Shift+click is intercepted (so the real click does not fire). Normal clicks pass through.
+- Request bodies are captured when present; full response bodies require additional CDP work if you need them later.
+- Element selectors on SPAs can change. The current approach relies on live `event.target` rather than fragile static selectors.
 
 ## Possible Next Steps
 
+- Full response body capture via Chrome DevTools Protocol
 - Persist interesting elements / build a selector library
 - Add a simple macro recorder (click sequences + form fills)
 - Highlight the current element with an outline overlay
