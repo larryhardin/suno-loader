@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Suno Element Output</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111;
+      color: #eee;
+      margin: 0;
+      padding: 16px;
+    }
+    h1 { font-size: 1.2rem; margin-top: 0; }
+    #log {
+      height: calc(100vh - 120px);
+      overflow-y: auto;
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+    }
+    .entry {
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #333;
+    }
+    .type { color: #7af; font-weight: bold; }
+    .tag { color: #fa7; }
+    .label { color: #7fa; }
+    .meta { color: #aaa; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <h1>Suno Element Capture</h1>
+  <p>Hover, click, or focus elements in the Suno window. Info appears here in real time.</p>
+  <div id="log"></div>
+
+  <script>
+    const log = document.getElementById('log');
+    let lastText = '';
+
+    window.electronAPI.onElementUpdate((data) => {
+      if (!data || !data.info) return;
+
+      // Throttle mousemove spam
+      if (data.type === 'mousemove') {
+        const key = data.info.tag + data.info.id + data.info.ariaLabel;
+        if (key === lastText) return;
+        lastText = key;
+      }
+
+      const div = document.createElement('div');
+      div.className = 'entry';
+      div.innerHTML = `
+        <div><span class="type">${data.type}</span> • <span class="tag"><${data.info.tag}></span></div>
+        <div class="meta">
+          ${data.info.id ? `id: ${data.info.id} ` : ''}
+          ${data.info.ariaLabel ? `<span class="label">aria-label: ${data.info.ariaLabel}</span> ` : ''}
+          ${data.info.placeholder ? `placeholder: ${data.info.placeholder} ` : ''}
+          ${data.info.name ? `name: ${data.info.name} ` : ''}
+          ${data.info.role ? `role: ${data.info.role}` : ''}
+        </div>
+        ${data.info.text ? `<div class="meta">text: ${data.info.text}</div>` : ''}
+      `;
+      log.prepend(div);
+
+      // Keep log from growing forever
+      while (log.children.length > 80) {
+        log.removeChild(log.lastChild);
+      }
+    });
+  </script>
+</body>
+</html>
