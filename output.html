@@ -13,7 +13,7 @@
     }
     h1 { font-size: 1.2rem; margin-top: 0; }
     #log {
-      height: calc(100vh - 120px);
+      height: calc(100vh - 140px);
       overflow-y: auto;
       background: #1a1a1a;
       border: 1px solid #333;
@@ -31,31 +31,44 @@
     .tag { color: #fa7; }
     .label { color: #7fa; }
     .meta { color: #aaa; font-size: 11px; }
+    .network { border-left: 3px solid #4af; padding-left: 6px; }
+    .req { color: #8cf; }
+    .res { color: #8fc; }
+    .err { color: #f88; }
+    .trigger { color: #fc8; font-weight: bold; }
   </style>
 </head>
 <body>
   <h1>Suno Element Capture</h1>
-  <p>Hover, click, or focus elements in the Suno window. Info appears here in real time.</p>
+  <p>Hover / click for elements. <strong>Ctrl+Shift+click</strong> a button to capture its server round-trip (shown below for ~8s).</p>
   <div id="log"></div>
 
   <script>
     const log = document.getElementById('log');
     let lastText = '';
 
+    function addEntry(html, className = '') {
+      const div = document.createElement('div');
+      div.className = 'entry ' + className;
+      div.innerHTML = html;
+      log.prepend(div);
+      while (log.children.length > 100) {
+        log.removeChild(log.lastChild);
+      }
+    }
+
     window.electronAPI.onElementUpdate((data) => {
       if (!data || !data.info) return;
 
-      // Throttle mousemove spam
       if (data.type === 'mousemove') {
         const key = data.info.tag + data.info.id + data.info.ariaLabel;
         if (key === lastText) return;
         lastText = key;
       }
 
-      const div = document.createElement('div');
-      div.className = 'entry';
-      div.innerHTML = `
-        <div><span class="type">${data.type}</span> • <span class="tag"><${data.info.tag}></span></div>
+      const isTrigger = data.type === 'trigger-capture';
+      addEntry(`
+        <div><span class="type">${isTrigger ? 'TRIGGER' : data.type}</span> • <span class="tag"><${data.info.tag}></span></div>
         <div class="meta">
           ${data.info.id ? `id: ${data.info.id} ` : ''}
           ${data.info.ariaLabel ? `<span class="label">aria-label: ${data.info.ariaLabel}</span> ` : ''}
@@ -64,14 +77,47 @@
           ${data.info.role ? `role: ${data.info.role}` : ''}
         </div>
         ${data.info.text ? `<div class="meta">text: ${data.info.text}</div>` : ''}
-      `;
-      log.prepend(div);
+        ${isTrigger ? '<div class="trigger">→ Capturing network round-trip…</div>' : ''}
+      `, isTrigger ? 'trigger' : '');
+    });
 
-      // Keep log from growing forever
-      while (log.children.length > 80) {
-        log.removeChild(log.lastChild);
+    window.electronAPI.onNetworkEvent((data) => {
+      if (!data) return;
+
+      if (data.phase === 'capture-started') {
+        addEntry(`<div class="trigger">▶ ${data.message}</div>`, 'network');
+        return;
+      }
+      if (data.phase === 'capture-ended') {
+        addEntry(`<div class="meta">■ ${data.message}</div>`, 'network');
+        return;
+      }
+
+      if (data.phase === 'request') {
+        const body = data.body ? `<div class="meta">body: ${escapeHtml(data.body.slice(0, 500))}${data.body.length > 500 ? '…' : ''}</div>` : '';
+        addEntry(`
+          <div class="req">↑ ${data.method} ${truncate(data.url, 90)}</div>
+          ${body}
+        `, 'network');
+      } else if (data.phase === 'response') {
+        addEntry(`
+          <div class="res">↓ ${data.statusCode} ${data.method} ${truncate(data.url, 90)}</div>
+        `, 'network');
+      } else if (data.phase === 'error') {
+        addEntry(`
+          <div class="err">✕ ${data.error} ${truncate(data.url, 90)}</div>
+        `, 'network');
       }
     });
+
+    function truncate(s, n) {
+      return s && s.length > n ? s.slice(0, n) + '…' : s;
+    }
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({
+        '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;'
+      })[c]);
+    }
   </script>
 </body>
 </html>
