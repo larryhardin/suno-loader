@@ -1,0 +1,21 @@
+{
+  "name": "suno-loader",
+  "version": "1.0.0",
+  "description": "Electron app that loads Suno in one window and displays captured UI element info in a second window",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --enable-logging"
+  },
+  "keywords": [
+    "suno",
+    "electron",
+    "ui-inspector",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.0.0"
+  }
+}
