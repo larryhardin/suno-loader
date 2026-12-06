@@ -1,8 +1,11 @@
 const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 let sunoWindow;
 let outputWindow;
+
+const injectCode = fs.readFileSync(path.join(__dirname, 'inject.js'), 'utf8');
 
 function createWindows() {
   const displays = screen.getAllDisplays();
@@ -27,9 +30,8 @@ function createWindows() {
 
   // Inject the capture script after load
   sunoWindow.webContents.on('did-finish-load', () => {
-    sunoWindow.webContents.executeJavaScript(`
-      ${require('fs').readFileSync(path.join(__dirname, 'inject.js'), 'utf8')}
-    `).catch(err => console.error('Inject failed:', err));
+    sunoWindow.webContents.executeJavaScript(injectCode)
+      .catch(err => console.error('Inject failed:', err));
   });
 
   // Output window (secondary display or offset)
